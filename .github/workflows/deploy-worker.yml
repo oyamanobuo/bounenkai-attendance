@@ -44,6 +44,7 @@ jobs:
       - name: Verify token against Cloudflare
         shell: bash
         env:
+          CF_TOKEN: ${{ steps.token.outputs.value }}
           CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
