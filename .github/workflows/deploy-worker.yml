@@ -39,10 +39,7 @@ jobs:
           print(f"Secret received. Raw length={len(raw)}, compacted length={len(candidate)}. Credential hidden.")
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
               f.write(f"value={candidate}\n")
-          with open(os.environ["GITHUB_ENV"], "a") as f:
-              f.write(f"CF_TOKEN={candidate}\n")
           PY
-          echo "::add-mask::$CF_TOKEN"
 
       - name: Verify token against Cloudflare
         shell: bash
