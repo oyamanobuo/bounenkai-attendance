@@ -1,0 +1,10 @@
+name = "bounenkai-attendance"
+main = "worker/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+LINE_CHANNEL_ID = "2012902444"
+SPREADSHEET_ID = "11Ug7S8YMWDxeb4MbZAwEGKu40cv4jMsnIZtAtbvQLJ4"
+GOOGLE_SERVICE_ACCOUNT_EMAIL = "bounenkai-sheets@mindful-path-516410-m6.iam.gserviceaccount.com"
+LIFF_ID = "2012902444-i4HYtBQb"
+ADMIN_LINE_USER_IDS = "U0a80568b8fc49bb963a9a11ecd4c1c89"
