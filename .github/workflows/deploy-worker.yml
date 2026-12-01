@@ -19,34 +19,35 @@ jobs:
         id: token
         shell: bash
         env:
-          RAW_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          RAW_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT_ID: \${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
           import os, re
           raw = os.environ.get("RAW_API_TOKEN", "")
-          # Remove a pasted Bearer prefix, surrounding quotes, and whitespace
-          # without ever printing or exposing the credential.
           candidate = raw.strip()
-          candidate = re.sub(r"^Bearer\\s+", "", candidate, flags=re.I)
+          candidate = re.sub(r"^Bearer\s+", "", candidate, flags=re.I)
           candidate = candidate.strip().strip('"').strip("'")
-          candidate = re.sub(r"\\s+", "", candidate)
+          candidate = re.sub(r"\s+", "", candidate)
           if not candidate:
               raise SystemExit("ERROR: Cloudflare token secret is empty.")
           if not re.fullmatch(r"[A-Za-z0-9_=-]+", candidate):
-              raise SystemExit("ERROR: token contains characters not valid in a Cloudflare API token.")
+              print("ERROR: token has non-token characters after whitespace removal.")
+              print("Raw length:", len(raw), "compacted length:", len(candidate))
+              raise SystemExit(1)
           print(f"Secret received. Raw length={len(raw)}, compacted length={len(candidate)}. Credential hidden.")
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
-              f.write(f"value={candidate}\\n")
+              f.write(f"value={candidate}\n")
+          with open(os.environ["GITHUB_ENV"], "a") as f:
+              f.write(f"CF_TOKEN={candidate}\n")
           PY
-          echo "::add-mask::${{ steps.token.outputs.value }}"
+          echo "::add-mask::$CF_TOKEN"
 
       - name: Verify token against Cloudflare
         shell: bash
         env:
-          CF_TOKEN: ${{ steps.token.outputs.value }}
-          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_ACCOUNT_ID: \${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
           verify() {
@@ -91,7 +92,7 @@ jobs:
       - name: Deploy Worker
         uses: cloudflare/wrangler-action@v4
         with:
-          apiToken: ${{ steps.token.outputs.value }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          apiToken: \${{ steps.token.outputs.value }}
+          accountId: \${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           wranglerVersion: "4"
           command: deploy
