@@ -56,8 +56,9 @@ export default {
       if (!idToken) return json({error:"LINE認証が必要です"},401);
       const lineUserId = await verifyLine(idToken,env);
       const admins = (env.ADMIN_LINE_USER_IDS || "").split(",").map(s=>s.trim()).filter(Boolean);
-      if (!admins.includes(lineUserId)) return json({error:"このLINEアカウントには管理者権限がありません"},403);
+      const isAdmin = admins.includes(lineUserId);
       const input = await request.json();
+      if (["update","delete"].includes(input.action) && !isAdmin) return json({error:"変更・削除は幹事のみ可能です"},403);
       const token = await googleToken(env);
       const range = "'参加者'!A:F";
       const result = await sheets(env,"/values/"+encodeURIComponent(range),token);
