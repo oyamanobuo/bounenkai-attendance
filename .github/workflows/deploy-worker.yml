@@ -15,60 +15,78 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Diagnose and normalize Cloudflare API token
+      - name: Normalize and verify Cloudflare token
         id: token
         shell: bash
         env:
           RAW_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import os, sys
+          import os, re
           raw = os.environ.get("RAW_API_TOKEN", "")
-          token = raw.strip()
-          if token.startswith("Bearer "):
-              token = token[7:].strip()
-          if len(token) >= 2 and token[0] == token[-1] and token[0] in ("'", '"'):
-              token = token[1:-1]
-          ws = [(i, ord(c)) for i,c in enumerate(token) if c.isspace()]
-          bad = [(i, ord(c)) for i,c in enumerate(token) if ord(c) < 33 or ord(c) > 126]
-          print("Secret present:", bool(raw))
-          print("Raw length:", len(raw), "| normalized length:", len(token))
-          print("Whitespace count after trimming:", len(ws))
-          if ws:
-              print("Whitespace positions (0-based) and character codes:", ws[:30])
-          print("Non-header-safe character count:", len(bad))
-          if not token or bad:
-              print("ERROR: token cannot be used as an HTTP Authorization header.")
-              sys.exit(1)
+          # Remove a pasted Bearer prefix, surrounding quotes, and whitespace
+          # without ever printing or exposing the credential.
+          candidate = raw.strip()
+          candidate = re.sub(r"^Bearer\\s+", "", candidate, flags=re.I)
+          candidate = candidate.strip().strip('"').strip("'")
+          candidate = re.sub(r"\\s+", "", candidate)
+          if not candidate:
+              raise SystemExit("ERROR: Cloudflare token secret is empty.")
+          if not re.fullmatch(r"[A-Za-z0-9_=-]+", candidate):
+              raise SystemExit("ERROR: token contains characters not valid in a Cloudflare API token.")
+          print(f"Secret received. Raw length={len(raw)}, compacted length={len(candidate)}. Credential hidden.")
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
-              f.write("value=" + token + "\n")
-          print("Token normalized and passed header-format check; value hidden.")
+              f.write(f"value={candidate}\\n")
           PY
-          TOKEN="$(printf '%s' "$RAW_API_TOKEN" | tr -d '\r\n' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/^Bearer //' -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//")"
-          echo "::add-mask::$TOKEN"
+          echo "::add-mask::${{ steps.token.outputs.value }}"
 
-      - name: Verify Cloudflare API token
+      - name: Verify token against Cloudflare
         shell: bash
         env:
           CF_TOKEN: ${{ steps.token.outputs.value }}
           CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          set -uo pipefail
-          verify() { curl --silent --show-error --max-time 30 -H "Authorization: Bearer $CF_TOKEN" "$1"; }
-          is_active() {
-            python3 -c 'import json,sys; d=json.load(sys.stdin); r=d.get("result") or {}; print("status:",r.get("status","unknown")); sys.exit(0 if d.get("success") and r.get("status")=="active" else 1)'
+          set -euo pipefail
+          verify() {
+            local url="$1" label="$2" body status
+            body="$(mktemp)"
+            status="$(curl --silent --show-error --max-time 30 \
+              -o "$body" -w '%{http_code}' \
+              -H "Authorization: Bearer $CF_TOKEN" \
+              "$url" || true)"
+            if python3 - "$body" "$label" "$status" <<'PY'
+          import json, sys
+          path, label, status = sys.argv[1:]
+          try:
+              with open(path) as f: data = json.load(f)
+          except Exception:
+              print(f"{label}: HTTP {status}; response was not valid JSON.")
+              raise SystemExit(1)
+          result = data.get("result") or {}
+          active = bool(data.get("success")) and result.get("status") == "active"
+          print(f"{label}: HTTP {status}; Cloudflare success={data.get('success')}; token status={result.get('status', 'not returned')}.")
+          if not active:
+              for err in data.get("errors", [])[:3]:
+                  print(f"Cloudflare error code={err.get('code')}; message={err.get('message')}")
+          raise SystemExit(0 if active else 1)
+          PY
+            then
+              rm -f "$body"
+              return 0
+            fi
+            rm -f "$body"
+            return 1
           }
-          if verify "https://api.cloudflare.com/client/v4/user/tokens/verify" | is_active; then
-            echo "OK: user token is active."
-            exit 0
+          if verify "https://api.cloudflare.com/client/v4/user/tokens/verify" "User token check"; then
+            echo "Token verified."
+          elif verify "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/tokens/verify" "Account token check"; then
+            echo "Token verified."
+          else
+            echo "ERROR: Whitespace-compacted value was not accepted by Cloudflare. No deployment attempted."
+            exit 1
           fi
-          if [ -n "$CF_ACCOUNT_ID" ] && verify "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/tokens/verify" | is_active; then
-            echo "OK: account token is active."
-            exit 0
-          fi
-          echo "ERROR: Cloudflare token verification failed."
-          exit 1
 
       - name: Deploy Worker
         uses: cloudflare/wrangler-action@v4
