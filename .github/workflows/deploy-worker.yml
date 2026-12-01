@@ -15,56 +15,66 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Diagnose Cloudflare API token formatting
+      - name: Normalize Cloudflare API token
         id: token
         shell: bash
         env:
           RAW_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
-          python3 - <<'PY'
-          import os, sys
-          raw = os.environ.get("RAW_API_TOKEN", "")
-          b = raw.encode("utf-8")
-          print("Secret present:", "yes" if raw else "no")
-          print("Raw character count:", len(raw))
-          print("Raw byte count:", len(b))
-          print("Contains CR/LF:", "yes" if (b"\\r" in b or b"\\n" in b) else "no")
-          print("Contains spaces/tabs:", "yes" if (b" " in b or b"\\t" in b) else "no")
-          print("Contains non-ASCII bytes:", "yes" if any(c > 127 for c in b) else "no")
-          print("Starts with Bearer prefix:", "yes" if raw.startswith("Bearer ") else "no")
-          quoted = len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in ['"', "'"]
-          print("Has surrounding quotes:", "yes" if quoted else "no")
-          token = raw.strip()
-          if token.startswith("Bearer "):
-              token = token[len("Bearer "):].strip()
-          if len(token) >= 2 and token[0] == token[-1] and token[0] in ['"', "'"]:
-              token = token[1:-1]
-          if not token:
-              print("ERROR: token is empty after trimming.")
-              sys.exit(1)
-          if any(ord(c) < 33 or ord(c) > 126 for c in token):
-              print("ERROR: token contains non-header-safe characters after trimming.")
-              sys.exit(1)
-          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
-              f.write("value=" + token + "\\n")
-          print("Normalized token prepared; value remains hidden.")
-          PY
-          TOKEN="$(python3 -c 'import os; s=os.environ.get("RAW_API_TOKEN","").strip(); s=s[7:].strip() if s.startswith("Bearer ") else s; s=s[1:-1] if len(s)>=2 and s[0]==s[-1] and s[0] in (chr(34),chr(39)) else s; print(s)')"
-          echo "::add-mask::$TOKEN"
+          set -euo pipefail
+          token="$(printf '%s' "$RAW_API_TOKEN" \
+            | tr -d '\r\n' \
+            | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' \
+                  -e 's/^Bearer //' \
+                  -e 's/^"//' -e 's/"$//' \
+                  -e "s/^'//" -e "s/'$//")"
+
+          if [ -z "$token" ]; then
+            echo "ERROR: token is empty after normalization."
+            exit 1
+          fi
+          if printf '%s' "$token" | LC_ALL=C grep -q '[^!-~]'; then
+            echo "ERROR: token contains whitespace or non-ASCII characters."
+            exit 1
+          fi
+
+          echo "::add-mask::$token"
+          printf 'value=%s\n' "$token" >> "$GITHUB_OUTPUT"
+          echo "Token normalized (value hidden). Length: ${#token}"
 
       - name: Verify Cloudflare API token
         shell: bash
         env:
           CF_TOKEN: ${{ steps.token.outputs.value }}
+          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          RESPONSE="$(curl --silent --show-error --fail-with-body \
-            -H "Authorization: Bearer $CF_TOKEN" \
-            "https://api.cloudflare.com/client/v4/user/tokens/verify")" || {
-              echo "Cloudflare token verification request failed:"
-              echo "$RESPONSE"
-              exit 1
-            }
-          echo "$RESPONSE" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("Cloudflare token verification:", d.get("result",{}).get("status","unknown")); sys.exit(0 if d.get("success") and d.get("result",{}).get("status") == "active" else 1)'
+          set -uo pipefail
+
+          verify() {
+            curl --silent --show-error --max-time 30 \
+              -H "Authorization: Bearer $CF_TOKEN" "$1"
+          }
+          is_active() {
+            python3 -c 'import json,sys
+          d=json.load(sys.stdin)
+          r=d.get("result") or {}
+          print("status:", r.get("status","unknown"))
+          sys.exit(0 if d.get("success") and r.get("status")=="active" else 1)'
+          }
+
+          if verify "https://api.cloudflare.com/client/v4/user/tokens/verify" | is_active; then
+            echo "OK: user token is active."
+            exit 0
+          fi
+          if [ -n "$CF_ACCOUNT_ID" ] && \
+             verify "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/tokens/verify" | is_active; then
+            echo "OK: account token is active."
+            exit 0
+          fi
+
+          echo "ERROR: token verification failed for both user and account endpoints."
+          echo "Check that CLOUDFLARE_API_TOKEN is a valid, active token with Workers deploy permission."
+          exit 1
 
       - name: Deploy Worker
         uses: cloudflare/wrangler-action@v4
