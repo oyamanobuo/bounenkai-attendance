@@ -15,10 +15,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Normalize Cloudflare API token
+        id: token
+        shell: bash
+        env:
+          RAW_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          TOKEN="$(printf '%s' "$RAW_API_TOKEN" | tr -d '\r\n')"
+          if [ -z "$TOKEN" ]; then
+            echo "CLOUDFLARE_API_TOKEN is empty" >&2
+            exit 1
+          fi
+          echo "::add-mask::$TOKEN"
+          echo "value=$TOKEN" >> "$GITHUB_OUTPUT"
+
       - name: Deploy Worker
         uses: cloudflare/wrangler-action@v4
         with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          apiToken: ${{ steps.token.outputs.value }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           wranglerVersion: "4"
           command: deploy
