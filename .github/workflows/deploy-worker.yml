@@ -25,26 +25,31 @@ jobs:
           import os, sys
           raw = os.environ.get("RAW_API_TOKEN", "")
           b = raw.encode("utf-8")
-          print(f"Secret present: {'yes' if raw else 'no'}")
-          print(f"Raw character count: {len(raw)}")
-          print(f"Raw byte count: {len(b)}")
-          print(f"Contains CR/LF: {'yes' if (b'\\r' in b or b'\\n' in b) else 'no'}")
-          print(f"Contains spaces/tabs: {'yes' if any(c in b for c in (b' ', b'\\t')) else 'no'}")
-          print(f"Contains non-ASCII bytes: {'yes' if any(c > 127 for c in b) else 'no'}")
-          print(f"Starts with Bearer prefix: {'yes' if raw.startswith('Bearer ') else 'no'}")
-          print(f"Has surrounding quotes: {'yes' if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in ('\\"', \"'\") else 'no'}")
-          token = raw.strip().removeprefix("Bearer ").strip().strip('"').strip("'")
+          print("Secret present:", "yes" if raw else "no")
+          print("Raw character count:", len(raw))
+          print("Raw byte count:", len(b))
+          print("Contains CR/LF:", "yes" if (b"\\r" in b or b"\\n" in b) else "no")
+          print("Contains spaces/tabs:", "yes" if (b" " in b or b"\\t" in b) else "no")
+          print("Contains non-ASCII bytes:", "yes" if any(c > 127 for c in b) else "no")
+          print("Starts with Bearer prefix:", "yes" if raw.startswith("Bearer ") else "no")
+          quoted = len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in ['"', "'"]
+          print("Has surrounding quotes:", "yes" if quoted else "no")
+          token = raw.strip()
+          if token.startswith("Bearer "):
+              token = token[len("Bearer "):].strip()
+          if len(token) >= 2 and token[0] == token[-1] and token[0] in ['"', "'"]:
+              token = token[1:-1]
           if not token:
-              print("ERROR: token is empty after safe outer trimming.")
+              print("ERROR: token is empty after trimming.")
               sys.exit(1)
           if any(ord(c) < 33 or ord(c) > 126 for c in token):
-              print("ERROR: token contains non-header-safe characters even after outer trimming.")
+              print("ERROR: token contains non-header-safe characters after trimming.")
               sys.exit(1)
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
               f.write("value=" + token + "\\n")
           print("Normalized token prepared; value remains hidden.")
           PY
-          TOKEN="$(python3 -c 'import os; print(os.environ.get("RAW_API_TOKEN","").strip().removeprefix("Bearer ").strip().strip(chr(34)).strip(chr(39)))')"
+          TOKEN="$(python3 -c 'import os; s=os.environ.get("RAW_API_TOKEN","").strip(); s=s[7:].strip() if s.startswith("Bearer ") else s; s=s[1:-1] if len(s)>=2 and s[0]==s[-1] and s[0] in (chr(34),chr(39)) else s; print(s)')"
           echo "::add-mask::$TOKEN"
 
       - name: Verify Cloudflare API token
