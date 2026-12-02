@@ -1,10 +1,8 @@
-import liff from '@line/liff';
 import './style.css';
 
-const LIFF_ID = import.meta.env.VITE_LIFF_ID;
 const API_URL = import.meta.env.VITE_API_URL;
 
-const state = { token: null, rows: [], busy: false, filter: 'all' };
+const state = { rows: [], busy: false, filter: 'all' };
 const root = document.querySelector('#root');
 
 function esc(s='') {
@@ -19,7 +17,7 @@ function summary() {
 async function api(action, payload={}) {
   const res = await fetch(API_URL, {
     method: 'POST',
-    headers: {'Content-Type':'application/json', 'Authorization': `Bearer ${state.token}`},
+    headers: {'Content-Type':'application/json'},
     body: JSON.stringify({action, ...payload})
   });
   const data = await res.json().catch(() => ({}));
@@ -53,7 +51,7 @@ function render() {
           ${filtered.length ? filtered.map(rowHTML).join('') : '<p class="empty">該当する参加者はいません</p>'}
         </div>
       </section>
-      <p class="foot">この画面は登録されたLINEアカウントのみ利用できます。</p>
+      
       <div id="toast" role="status"></div>
     </main>`;
   document.querySelector('#reload').onclick = loadRows;
@@ -68,16 +66,12 @@ function render() {
 function rowHTML(r) {
   const labels = {attending:'参加', absent:'不参加', pending:'保留', unanswered:'未回答'};
   return `<article class="person">
-    <div class="person-top">
-      <div class="person-name">${esc(r.name)}</div>
-      <button class="delete" data-delete="${r.id}" aria-label="${esc(r.name)}を削除">削除</button>
-    </div>
-    <div class="person-controls">
-      <select data-status data-id="${r.id}" aria-label="出欠">
-        ${Object.entries(labels).map(([v,l])=>`<option value="${v}" ${r.status===v?'selected':''}>${l}</option>`).join('')}
-      </select>
-      <input data-note data-id="${r.id}" value="${esc(r.note||'')}" maxlength="500" placeholder="備考（任意）" aria-label="備考"/>
-    </div>
+    <div class="person-name">${esc(r.name)}</div>
+    <select data-status data-id="${r.id}" aria-label="出欠">
+      ${Object.entries(labels).map(([v,l])=>`<option value="${v}" ${r.status===v?'selected':''}>${l}</option>`).join('')}
+    </select>
+    <input class="note" data-note data-id="${r.id}" value="${esc(r.note||'')}" maxlength="500" placeholder="備考" aria-label="備考"/>
+    <button class="delete" data-delete="${r.id}" aria-label="${esc(r.name)}を削除">削除</button>
   </article>`;
 }
 function toast(message) {
@@ -110,13 +104,7 @@ function showError(message) {
   root.innerHTML = `<main class="wrap"><section class="panel error"><h1>利用できません</h1><p>${esc(message)}</p><p>設定が完了しているか、管理者に確認してください。</p></section></main>`;
 }
 async function start() {
-  if (!LIFF_ID || !API_URL) return showError('初期設定がまだ完了していません。.envファイルを設定してください。');
-  try {
-    await liff.init({liffId:LIFF_ID});
-    if (!liff.isLoggedIn()) { liff.login(); return; }
-    state.token=liff.getIDToken();
-    if (!state.token) throw new Error('LINEのIDトークンを取得できません。LIFFのopenid権限を確認してください。');
-    await loadRows();
-  } catch(e) { showError(e.message || 'LINE認証に失敗しました。'); }
+  if (!API_URL) return showError('APIの接続先が設定されていません。');
+  await loadRows();
 }
 start();
