@@ -35,8 +35,6 @@ jobs:
       - name: Build
         run: npm run build
         env:
-          # Use repository variables when present; public fallback values keep Pages usable if vars are unavailable.
-          VITE_LIFF_ID: ${{ vars.VITE_LIFF_ID || '2012902444-i4HYtBQb' }}
           VITE_API_URL: ${{ vars.VITE_API_URL || 'https://bounenkai-attendance.diggin-deeper.workers.dev' }}
 
       - name: Setup Pages
