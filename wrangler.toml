@@ -1,0 +1,7 @@
+name = "bounenkai-attendance"
+main = "worker/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+SPREADSHEET_ID = "11Ug7S8YMWDxeb4MbZAwEGKu40cv4jMsnIZtAtbvQLJ4"
+GOOGLE_SERVICE_ACCOUNT_EMAIL = "bounenkai-sheets@mindful-path-516410-m6.iam.gserviceaccount.com"
