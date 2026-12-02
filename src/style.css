@@ -15,3 +15,11 @@ input:focus,select:focus{border-color:#75a98a}.primary{background:#246d45;color:
 #toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,12px);opacity:0;pointer-events:none;background:#202923;color:white;border-radius:24px;padding:10px 17px;font-size:12px;transition:.2s;max-width:90%;white-space:nowrap}
 #toast.show{opacity:1;transform:translate(-50%,0)}.error{margin-top:30px}.error p{font-size:14px;color:#69716a;line-height:1.7}
 @media(min-width:600px){.wrap{padding-top:42px}.person{grid-template-columns:minmax(100px,1fr) 100px minmax(120px,1.5fr) 36px;gap:9px}}
+
+/* Settings page and compact controls */
+.ghost.small{padding:6px 10px;font-size:12px}
+.settings-panel{max-width:520px}
+.settings-panel form{display:flex;flex-direction:column;gap:9px}
+.settings-panel label{font-size:13px;font-weight:650;margin-top:8px}
+.settings-panel input{width:100%;min-width:0;border:1px solid #e0e4df;background:#fff;border-radius:9px;padding:12px;color:#202522;font:inherit}
+.save-settings{height:44px;margin-top:16px}
