@@ -9,7 +9,7 @@ function setEventUrl(id){const u=new URL(location.href);u.searchParams.set('even
 function homeUrl(){const u=new URL(location.href);u.searchParams.delete('event');history.pushState({},'',u);state.event=null;state.rows=[];state.page='home';renderHome();}
 function renderHome(){
  state.page='home';
- root.innerHTML=`<main class="wrap"><header><div><p class="eyebrow">EVENT MANAGER</p><h1>出欠管理</h1><p class="sub">日程を選択、または新しく作成</p></div></header>
+ root.innerHTML=`<main class="wrap"><header><div><p class="eyebrow">EVENT MANAGER</p><h1>出欠管理屋さん太郎</h1><p class="sub">日程を選択、または新しく作成</p></div></header>
  <section class="panel"><div class="section-head"><h2>日程一覧</h2><button class="primary" id="new-event">＋ 日程を作成</button></div>
  <div class="event-list">${state.events.length?state.events.map(e=>`<button class="event-card" data-event="${esc(e.id)}"><strong>${esc(e.date||'日付未設定')}</strong><span>${esc(e.place||'場所未設定')}</span><span class="event-arrow">›</span></button>`).join(''):'<p class="empty">日程はまだありません</p>'}</div></section></main>`;
  document.querySelector('#new-event').onclick=()=>renderCreate();
@@ -25,7 +25,7 @@ function renderCreate(){
 function render(){
  const e=state.event,s={yes:state.rows.filter(r=>r.status==='attending').length,no:state.rows.filter(r=>r.status==='absent').length};
  const filtered=state.rows.filter(r=>state.filter==='all'||r.status===state.filter);
- root.innerHTML=`<main class="wrap"><header><div><p class="eyebrow">出欠管理</p><h1>${esc(e.date||'日程')}</h1><p class="sub">${esc(e.place||'場所未設定')}</p></div><div class="head-actions"><button class="ghost" id="home">日程一覧</button><button class="ghost" id="edit">⚙ 設定</button></div></header>
+ root.innerHTML=`<main class="wrap"><header><div><p class="eyebrow">出欠管理屋さん太郎</p><h1>${esc(e.date||'日程')}</h1><p class="sub">${esc(e.place||'場所未設定')}</p></div><div class="head-actions"><button class="ghost" id="home">日程一覧</button><button class="ghost" id="edit">⚙ 設定</button></div></header>
  <div class="share-row"><span>この日程の専用URL</span><button class="ghost small" id="copy-url">URLをコピー</button></div>
  <section class="stats"><div class="stat green"><strong>${s.yes}</strong><span>参加</span></div><div class="stat red"><strong>${s.no}</strong><span>不参加</span></div><div class="stat amber"><strong>${state.rows.length-s.yes-s.no}</strong><span>保留・未回答</span></div></section>
  <section class="panel"><div class="section-head"><h2>参加者一覧 <small>${state.rows.length}名</small></h2><button class="ghost small" id="reload">更新</button></div>
