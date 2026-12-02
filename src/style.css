@@ -31,3 +31,6 @@ input:focus,select:focus{border-color:#75a98a}.primary{background:#246d45;color:
 .event-card span:not(.event-arrow){font-size:16px;color:#465149}
 .person-name{font-size:16px}
 @media(max-width:480px){.person-name{font-size:15px}}
+
+/* Event detail header: make venue as readable as the date */
+header .sub{font-size:25px;line-height:1.25;font-weight:700;color:#465149;letter-spacing:-.03em}
