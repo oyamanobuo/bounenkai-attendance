@@ -38,3 +38,11 @@ header .sub{font-size:25px;line-height:1.25;font-weight:700;color:#465149;letter
 /* Larger participant names */
 .person-name{font-size:18px}
 @media(max-width:480px){.person-name{font-size:17px}}
+
+/* Increase attendee names and summary counters */
+.person-name{font-size:21px;font-weight:700}
+.stat strong{font-size:34px;line-height:1.05}
+@media(max-width:480px){
+  .person-name{font-size:19px}
+  .stat strong{font-size:32px}
+}
