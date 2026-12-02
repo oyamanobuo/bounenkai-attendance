@@ -32,9 +32,14 @@ async function participantRows(env,token){const d=await sheets(env,range("参加
 export default {async fetch(request,env){
  if(request.method==="OPTIONS")return new Response(null,{headers:corsHeaders});if(request.method!=="POST")return json({error:"Method not allowed"},405);
  try{
- const input=await request.json(),token=await googleToken(env);await ensureTabs(env,token);
+ const input=await request.json(),token=await googleToken(env);
  let events=await readEvents(env,token);
  if(input.action==="listEvents")return json({events});
+ if(input.action==="getEventData"){
+  const event=events.find(e=>e.id===input.id);if(!event)return json({error:"日程が見つかりません"},404);
+  const rows=await participantRows(env,token);
+  return json({event,rows:rows.filter(r=>r.eventId===input.id).map(({rowNumber,eventId,...r})=>r)});
+ }
  if(input.action==="createEvent"){
   const id=crypto.randomUUID(),date=String(input.date||""),place=String(input.place||"").trim();if(place.length>120)return json({error:"場所は120文字以内です"},400);
   await sheets(env,range("日程","A:C")+":append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS",token,{method:"POST",body:JSON.stringify({values:[[id,date,place]]})});
