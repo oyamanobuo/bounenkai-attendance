@@ -35,8 +35,8 @@ jobs:
       - name: Build
         run: npm run build
         env:
-          VITE_LIFF_ID: "2012902444-i4HYtBQb"
-          VITE_API_URL: "https://bounenkai-attendance.diggin-deeper.workers.dev"
+          VITE_LIFF_ID: ${{ vars.VITE_LIFF_ID }}
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
