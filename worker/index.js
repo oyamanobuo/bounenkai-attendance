@@ -14,9 +14,24 @@ function b64url(input) {
   return btoa(binary).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 }
 async function googleToken(env) {
-  const keyPem = env.GOOGLE_PRIVATE_KEY.replace(/\\n/g, "\n").replace(/\r/g, "");
-  const body = keyPem.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g, "");
-  const der = Uint8Array.from(atob(body), c => c.charCodeAt(0));
+  let keyPem = String(env.GOOGLE_PRIVATE_KEY || "").trim();
+  // Accept either a PEM value or a downloaded Google service-account JSON value.
+  if (keyPem.startsWith("{")) {
+    try { keyPem = JSON.parse(keyPem).private_key || keyPem; }
+    catch { throw new Error("GOOGLE_PRIVATE_KEYのJSON形式を読み取れません"); }
+  }
+  // Remove optional wrapping quotes and normalize escaped/newline characters.
+  if ((keyPem.startsWith('"') && keyPem.endsWith('"')) || (keyPem.startsWith("'") && keyPem.endsWith("'"))) {
+    keyPem = keyPem.slice(1, -1);
+  }
+  keyPem = keyPem.replace(/\\r/g, "").replace(/\\n/g, "\n").replace(/\r/g, "");
+  const body = keyPem.replace(/-----BEGIN (?:RSA )?PRIVATE KEY-----|-----END (?:RSA )?PRIVATE KEY-----|\s/g, "");
+  if (!body || !/^[A-Za-z0-9+/]+={0,2}$/.test(body) || body.length % 4 !== 0) {
+    throw new Error("GOOGLE_PRIVATE_KEYの形式が不正です。Googleサービスアカウントのprivate_key（-----BEGIN PRIVATE KEY-----からENDまで）を登録してください");
+  }
+  let der;
+  try { der = Uint8Array.from(atob(body), c => c.charCodeAt(0)); }
+  catch { throw new Error("GOOGLE_PRIVATE_KEYをBase64として読み取れません。CloudflareのSecret値を確認してください"); }
   const key = await crypto.subtle.importKey("pkcs8", der, {name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"}, false, ["sign"]);
   const now = Math.floor(Date.now()/1000);
   const unsigned = b64url(JSON.stringify({alg:"RS256",typ:"JWT"}))+"."+b64url(JSON.stringify({
