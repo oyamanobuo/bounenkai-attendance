@@ -8,10 +8,10 @@
   "theme_color": "#064b2b",
   "icons": [
     {
-      "src": "/bounenkai-attendance/icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "src": "/bounenkai-attendance/icon-180.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
     }
   ]
 }
