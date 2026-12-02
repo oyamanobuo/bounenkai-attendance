@@ -66,6 +66,20 @@ export default {
       const result = await sheets(env,"/values/"+encodeURIComponent(range),token);
       const values = result.values || [];
       const rows = values.slice(1).map((r,i)=>({id:r[0]||"",name:r[1]||"",status:r[2]||"unanswered",note:r[3]||"",created_at:r[4]||"",updated_at:r[5]||"",rowNumber:i+2}));
+      if (input.action === "getSettings") {
+        const settings = await sheets(env, "/values/" + encodeURIComponent("'参加者'!G1:H1"), token);
+        const cells = settings.values?.[0] || [];
+        return json({eventDate:cells[0]||"",eventPlace:cells[1]||""});
+      }
+      if (input.action === "updateSettings") {
+        const eventDate = String(input.eventDate||"");
+        const eventPlace = String(input.eventPlace||"").trim();
+        if (eventPlace.length>120) return json({error:"場所は120文字以内で入力してください"},400);
+        await sheets(env, "/values/" + encodeURIComponent("'参加者'!G1:H1") + "?valueInputOption=USER_ENTERED", token, {
+          method:"PUT", body:JSON.stringify({values:[[eventDate,eventPlace]]})
+        });
+        return json({ok:true});
+      }
       if (input.action === "list") return json({rows:rows.map(({rowNumber,...r})=>r)});
       if (input.action === "add") {
         const name = String(input.name||"").trim();
