@@ -1,7 +1,7 @@
 const corsHeaders = {
   "Access-Control-Allow-Origin": "https://oyamanobuo.github.io",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization",
+  "Access-Control-Allow-Headers": "Content-Type",
 };
 
 function json(data, status=200) {
@@ -55,25 +55,12 @@ async function sheets(env, path, token, options={}) {
   if (!res.ok) throw new Error(data.error?.message || "Google Sheets APIエラー");
   return data;
 }
-async function verifyLine(idToken, env) {
-  const res = await fetch("https://api.line.me/oauth2/v2.1/verify",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({id_token:idToken,client_id:env.LINE_CHANNEL_ID})});
-  const data = await res.json();
-  if (!res.ok || !data.sub) throw new Error("LINE認証に失敗しました");
-  return data.sub;
-}
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") return new Response(null,{headers:corsHeaders});
     if (request.method !== "POST") return json({error:"Method not allowed"},405);
     try {
-      const auth = request.headers.get("Authorization") || "";
-      const idToken = auth.startsWith("Bearer ") ? auth.slice(7) : "";
-      if (!idToken) return json({error:"LINE認証が必要です"},401);
-      const lineUserId = await verifyLine(idToken,env);
-      const admins = (env.ADMIN_LINE_USER_IDS || "").split(",").map(s=>s.trim()).filter(Boolean);
-      const isAdmin = admins.includes(lineUserId);
       const input = await request.json();
-      if (["update","delete"].includes(input.action) && !isAdmin) return json({error:"変更・削除は幹事のみ可能です"},403);
       const token = await googleToken(env);
       const range = "'参加者'!A:F";
       const result = await sheets(env,"/values/"+encodeURIComponent(range),token);
