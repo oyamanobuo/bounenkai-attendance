@@ -6,10 +6,26 @@ async function sheets(env,path,token,opt={}){const r=await fetch("https://sheets
 const range=(tab,r)=>"/values/"+encodeURIComponent("'"+tab+"'!"+r);
 async function ensureTabs(env,token){
  const meta=await sheets(env,"?fields=sheets.properties",token);const have=(meta.sheets||[]).map(s=>s.properties.title);const req=[];
- for(const title of ["日程"])if(!have.includes(title))req.push({addSheet:{properties:{title}}});
+ if(!have.includes("日程"))req.push({addSheet:{properties:{title:"日程"}}});
  if(req.length)await sheets(env,":batchUpdate",token,{method:"POST",body:JSON.stringify({requests:req})});
  const ev=await sheets(env,range("日程","A1:C"),token);
  if(!ev.values||!ev.values.length)await sheets(env,range("日程","A1:C1")+"?valueInputOption=RAW",token,{method:"PUT",body:JSON.stringify({values:[["id","date","place"]]})});
+ // Migrate the existing single-event data into the first event, preserving its attendees and event details.
+ const oldInfo=await sheets(env,range("参加者","G1:H1"),token);
+ const oldDate=oldInfo.values?.[0]?.[0]||"",oldPlace=oldInfo.values?.[0]?.[1]||"";
+ const people=await sheets(env,range("参加者","A:G"),token);
+ const legacy=(people.values||[]).slice(1);
+ const ids=await readEvents(env,token);
+ if(ids.length===0&&(legacy.length>0||oldDate||oldPlace)){
+  const id=crypto.randomUUID();
+  await sheets(env,range("日程","A:C")+":append?valueInputOption=RAW&insertDataOption=INSERT_ROWS",token,{method:"POST",body:JSON.stringify({values:[[id,oldDate,oldPlace]]})});
+  if(legacy.length)await sheets(env,range("参加者","G1:G"+(legacy.length+1))+"?valueInputOption=RAW",token,{method:"PUT",body:JSON.stringify({values:[["event_id"],...legacy.map(()=>[id])]})});
+ }else if(ids.length&&legacy.some(row=>!row[6])){
+  const id=ids[0].id;
+  await sheets(env,range("参加者","G1:G"+(legacy.length+1))+"?valueInputOption=RAW",token,{method:"PUT",body:JSON.stringify({values:[["event_id"],...legacy.map(row=>[row[6]||id])]})});
+ }else{
+  await sheets(env,range("参加者","G1")+"?valueInputOption=RAW",token,{method:"PUT",body:JSON.stringify({values:[["event_id"]]})});
+ }
 }
 async function readEvents(env,token){const d=await sheets(env,range("日程","A1:C"),token);return(d.values||[]).slice(1).filter(r=>r[0]).map(r=>({id:r[0],date:r[1]||"",place:r[2]||""}));}
 async function participantRows(env,token){const d=await sheets(env,range("参加者","A:G"),token);return(d.values||[]).slice(1).map((r,i)=>({id:r[0]||"",name:r[1]||"",status:r[2]||"unanswered",note:r[3]||"",created_at:r[4]||"",updated_at:r[5]||"",eventId:r[6]||"",rowNumber:i+2}));}
