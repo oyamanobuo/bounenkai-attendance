@@ -8,12 +8,14 @@ async function ensureTabs(env,token){
  const meta=await sheets(env,"?fields=sheets.properties",token);const have=(meta.sheets||[]).map(s=>s.properties.title);const req=[];
  if(!have.includes("日程"))req.push({addSheet:{properties:{title:"日程"}}});
  if(req.length)await sheets(env,":batchUpdate",token,{method:"POST",body:JSON.stringify({requests:req})});
- const ev=await sheets(env,range("日程","A1:C"),token);
- if(!ev.values||!ev.values.length)await sheets(env,range("日程","A1:C1")+"?valueInputOption=RAW",token,{method:"PUT",body:JSON.stringify({values:[["id","date","place"]]})});
+ const ev=await sheets(env,range("日程","A1:D"),token);
+ if(!ev.values||!ev.values.length)await sheets(env,range("日程","A1:D1")+"?valueInputOption=RAW",token,{method:"PUT",body:JSON.stringify({values:[["id","date","place","fee"]]})});
+ else if(!ev.values[0][3])await sheets(env,range("日程","D1")+"?valueInputOption=RAW",token,{method:"PUT",body:JSON.stringify({values:[["fee"]]})});
+ await sheets(env,range("参加者","H1:I1")+"?valueInputOption=RAW",token,{method:"PUT",body:JSON.stringify({values:[["paid","paid_at"]]})});
  // Migrate the existing single-event data into the first event, preserving its attendees and event details.
  const oldInfo=await sheets(env,range("参加者","G1:H1"),token);
  const oldDate=oldInfo.values?.[0]?.[0]||"",oldPlace=oldInfo.values?.[0]?.[1]||"";
- const people=await sheets(env,range("参加者","A:G"),token);
+ const people=await sheets(env,range("参加者","A:I"),token);
  const legacy=(people.values||[]).slice(1);
  const ids=await readEvents(env,token);
  if(ids.length===0&&(legacy.length>0||oldDate||oldPlace)){
@@ -27,8 +29,8 @@ async function ensureTabs(env,token){
   await sheets(env,range("参加者","G1")+"?valueInputOption=RAW",token,{method:"PUT",body:JSON.stringify({values:[["event_id"]]})});
  }
 }
-async function readEvents(env,token){const d=await sheets(env,range("日程","A1:C"),token);return(d.values||[]).slice(1).filter(r=>r[0]).map(r=>({id:r[0],date:r[1]||"",place:r[2]||""}));}
-async function participantRows(env,token){const d=await sheets(env,range("参加者","A:G"),token);return(d.values||[]).slice(1).map((r,i)=>({id:r[0]||"",name:r[1]||"",status:r[2]||"unanswered",note:r[3]||"",created_at:r[4]||"",updated_at:r[5]||"",eventId:r[6]||"",rowNumber:i+2}));}
+async function readEvents(env,token){const d=await sheets(env,range("日程","A1:D"),token);return(d.values||[]).slice(1).filter(r=>r[0]).map(r=>({id:r[0],date:r[1]||"",place:r[2]||"",fee:Number(r[3]||0)}));}
+async function participantRows(env,token){const d=await sheets(env,range("参加者","A:I"),token);return(d.values||[]).slice(1).map((r,i)=>({id:r[0]||"",name:r[1]||"",status:r[2]||"unanswered",note:r[3]||"",created_at:r[4]||"",updated_at:r[5]||"",eventId:r[6]||"",paid:String(r[7]||"").toUpperCase()==="TRUE",paid_at:r[8]||"",rowNumber:i+2}));}
 export default {async fetch(request,env){
  if(request.method==="OPTIONS")return new Response(null,{headers:corsHeaders});if(request.method!=="POST")return json({error:"Method not allowed"},405);
  try{
@@ -41,15 +43,15 @@ export default {async fetch(request,env){
   return json({event,rows:rows.filter(r=>r.eventId===input.id).map(({rowNumber,eventId,...r})=>r)});
  }
  if(input.action==="createEvent"){
-  const id=crypto.randomUUID(),date=String(input.date||""),place=String(input.place||"").trim();if(place.length>120)return json({error:"場所は120文字以内です"},400);
-  await sheets(env,range("日程","A:C")+":append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS",token,{method:"POST",body:JSON.stringify({values:[[id,date,place]]})});
-  return json({event:{id,date,place}});
+  const id=crypto.randomUUID(),date=String(input.date||""),place=String(input.place||"").trim(),fee=Number(input.fee||0);if(place.length>120)return json({error:"場所は120文字以内です"},400);if(!Number.isInteger(fee)||fee<0)return json({error:"会費は0円以上の整数で入力してください"},400);
+  await sheets(env,range("日程","A:D")+":append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS",token,{method:"POST",body:JSON.stringify({values:[[id,date,place,fee]]})});
+  return json({event:{id,date,place,fee}});
  }
  if(input.action==="getEvent"||input.action==="updateEvent"){
   const event=events.find(e=>e.id===input.id);if(!event)return json({error:"日程が見つかりません"},404);
   if(input.action==="getEvent")return json({event});
-  const d=String(input.date||""),p=String(input.place||"").trim();if(p.length>120)return json({error:"場所は120文字以内です"},400);
-  const idx=events.findIndex(e=>e.id===input.id)+2;await sheets(env,range("日程","B"+idx+":C"+idx)+"?valueInputOption=USER_ENTERED",token,{method:"PUT",body:JSON.stringify({values:[[d,p]]})});return json({ok:true});
+  const d=String(input.date||""),p=String(input.place||"").trim(),fee=Number(input.fee||0);if(p.length>120)return json({error:"場所は120文字以内です"},400);if(!Number.isInteger(fee)||fee<0)return json({error:"会費は0円以上の整数で入力してください"},400);
+  const idx=events.findIndex(e=>e.id===input.id)+2;await sheets(env,range("日程","B"+idx+":D"+idx)+"?valueInputOption=USER_ENTERED",token,{method:"PUT",body:JSON.stringify({values:[[d,p,fee]]})});return json({ok:true});
  }
  const eventId=String(input.eventId||"");if(!events.some(e=>e.id===eventId))return json({error:"日程が見つかりません"},404);
  const rows=await participantRows(env,token),selected=rows.filter(r=>r.eventId===eventId);
@@ -57,13 +59,13 @@ export default {async fetch(request,env){
  if(input.action==="add"){
   const name=String(input.name||"").trim();if(!name||name.length>80)return json({error:"名前は1〜80文字で入力してください"},400);
   const now=new Date().toISOString(),row={id:crypto.randomUUID(),name,status:"unanswered",note:"",created_at:now,updated_at:now};
-  await sheets(env,range("参加者","A:G")+":append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS",token,{method:"POST",body:JSON.stringify({values:[[row.id,name,row.status,"",now,now,eventId]]})});return json({row});
+  await sheets(env,range("参加者","A:I")+":append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS",token,{method:"POST",body:JSON.stringify({values:[[row.id,name,row.status,"",now,now,eventId,false,""]]})});return json({row});
  }
  if(["update","delete"].includes(input.action)){
   const row=selected.find(r=>r.id===input.id);if(!row)return json({error:"参加者が見つかりません"},404);
   if(input.action==="delete"){const m=await sheets(env,"?fields=sheets.properties",token),sh=m.sheets?.find(s=>s.properties.title==="参加者");await sheets(env,":batchUpdate",token,{method:"POST",body:JSON.stringify({requests:[{deleteDimension:{range:{sheetId:sh.properties.sheetId,dimension:"ROWS",startIndex:row.rowNumber-1,endIndex:row.rowNumber}}}]})});return json({ok:true});}
-  const status=input.status===undefined?row.status:String(input.status),note=input.note===undefined?row.note:String(input.note);if(!["attending","absent","pending","unanswered"].includes(status))return json({error:"出欠の値が不正です"},400);if(note.length>500)return json({error:"備考は500文字以内です"},400);
-  const now=new Date().toISOString();await sheets(env,range("参加者","C"+row.rowNumber+":F"+row.rowNumber)+"?valueInputOption=USER_ENTERED",token,{method:"PUT",body:JSON.stringify({values:[[status,note,row.created_at,now]]})});return json({ok:true});
+  const status=input.status===undefined?row.status:String(input.status),note=input.note===undefined?row.note:String(input.note),paid=input.paid===undefined?row.paid:Boolean(input.paid);if(!["attending","absent","pending","unanswered"].includes(status))return json({error:"出欠の値が不正です"},400);if(note.length>500)return json({error:"備考は500文字以内です"},400);
+  const now=new Date().toISOString(),paidAt=input.paid===undefined?row.paid_at:(paid?(row.paid?row.paid_at:now):"");await sheets(env,range("参加者","C"+row.rowNumber+":I"+row.rowNumber)+"?valueInputOption=USER_ENTERED",token,{method:"PUT",body:JSON.stringify({values:[[status,note,row.created_at,now,eventId,paid,paidAt]]})});return json({ok:true});
  }
  return json({error:"不明な操作です"},400);
  }catch(e){return json({error:e.message||"サーバーエラー"},500);}
