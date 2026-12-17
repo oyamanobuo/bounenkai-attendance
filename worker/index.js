@@ -30,7 +30,7 @@ async function ensureTabs(env,token){
  }
 }
 async function readEvents(env,token){const d=await sheets(env,range("日程","A1:D"),token);return(d.values||[]).slice(1).filter(r=>r[0]).map(r=>({id:r[0],date:r[1]||"",place:r[2]||"",fee:Number(r[3]||0)}));}
-async function participantRows(env,token){const d=await sheets(env,range("参加者","A:G"),token);return(d.values||[]).slice(1).map((r,i)=>({id:r[0]||"",name:r[1]||"",status:r[2]||"unanswered",note:r[3]||"",created_at:r[4]||"",updated_at:r[5]||"",eventId:r[6]||"",paid:String(r[7]||"").toUpperCase()==="TRUE",paid_at:r[8]||"",rowNumber:i+2}));}
+async function participantRows(env,token){const d=await sheets(env,range("参加者","A:I"),token);return(d.values||[]).slice(1).map((r,i)=>({id:r[0]||"",name:r[1]||"",status:r[2]||"unanswered",note:r[3]||"",created_at:r[4]||"",updated_at:r[5]||"",eventId:r[6]||"",paid:String(r[7]||"").toUpperCase()==="TRUE",paid_at:r[8]||"",rowNumber:i+2}));}
 export default {async fetch(request,env){
  if(request.method==="OPTIONS")return new Response(null,{headers:corsHeaders});if(request.method!=="POST")return json({error:"Method not allowed"},405);
  try{
@@ -59,7 +59,7 @@ export default {async fetch(request,env){
  if(input.action==="add"){
   const name=String(input.name||"").trim();if(!name||name.length>80)return json({error:"名前は1〜80文字で入力してください"},400);
   const now=new Date().toISOString(),row={id:crypto.randomUUID(),name,status:"unanswered",note:"",created_at:now,updated_at:now};
-  await sheets(env,range("参加者","A:G")+":append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS",token,{method:"POST",body:JSON.stringify({values:[[row.id,name,row.status,"",now,now,eventId,false,""]]})});return json({row});
+  await sheets(env,range("参加者","A:I")+":append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS",token,{method:"POST",body:JSON.stringify({values:[[row.id,name,row.status,"",now,now,eventId,false,""]]})});return json({row});
  }
  if(["update","delete"].includes(input.action)){
   const row=selected.find(r=>r.id===input.id);if(!row)return json({error:"参加者が見つかりません"},404);
